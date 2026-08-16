@@ -9,15 +9,10 @@
 # @see Fine tuning scripts: https://github.com/EraX-JS-Company/EraX-NSFW-V1.0
 # @source: https://huggingface.co/erax-ai/EraX-Anti-NSFW-V1.1?not-for-all-audiences=true
 
-import json
-import numpy as np
 import os
-import re
+
 import supervision as sv
-from PIL import Image
 from ultralytics import YOLO
-import moondream as md
-import torch
 
 IOU_THRESHOLD        = 0.3
 CONFIDENCE_THRESHOLD = 0.1
@@ -58,7 +53,7 @@ def filter_nsfw(pretrained, source):
             detected = []
 
             h, w = annotated_image.shape[:2]
-            anchor = h if h > w else w
+            anchor = max(w, h)
 
             detections = sv.Detections.from_ultralytics(result)
 
