@@ -9,14 +9,12 @@
 # @source: https://huggingface.co/erax-ai/EraX-Anti-NSFW-V1.1?not-for-all-audiences=true
 
 import json
-import numpy as np
 import os
-import re
+
+import moondream as md
 import supervision as sv
 from PIL import Image
 from ultralytics import YOLO
-import moondream as md
-import torch
 
 # Common variables
 # --------------------------------------------------------------------------
@@ -73,7 +71,7 @@ def filter_nsfw(pretrained, source):
             detected = []
 
             h, w = annotated_image.shape[:2]
-            anchor = h if h > w else w
+            anchor = max(w, h)
 
             detections = sv.Detections.from_ultralytics(result)
 
@@ -130,7 +128,7 @@ def get_image_description(img):
     try:
         answer = moondream_model.query(image, moondream_query)["answer"]
         description = json.loads(answer)
-    except json.JSONDecodeError as e:
+    except json.JSONDecodeError:
         #print(f"Error decoding JSON: {e}, response: {answer}")
         description = {  # provide default values if JSON decode fails
             "subject": "",
@@ -138,7 +136,7 @@ def get_image_description(img):
             "long": "",
             "tags": []
         }
-    except Exception as e:
+    except Exception:  # noqa: BLE001 - intentional catch-all fallback
         #print(f"An unexpected error occurred: {e}")
         description = {  # provide default values if any other error occurs
             "subject": "",
@@ -159,8 +157,9 @@ def get_image_description(img):
 # Gender and Age Detection program by Mahesh Sawant
 # source: https://github.com/smahesh29/Gender-and-Age-Detection/tree/master
 
+
 import cv2
-import math
+
 ##import argparse
 
 def highlightFace(net, frame, conf_threshold=0.7):
@@ -180,7 +179,7 @@ def highlightFace(net, frame, conf_threshold=0.7):
             x2=int(detections[0,0,i,5]*frameWidth)
             y2=int(detections[0,0,i,6]*frameHeight)
             faceBoxes.append([x1,y1,x2,y2])
-            cv2.rectangle(frameOpencvDnn, (x1,y1), (x2,y2), (0,255,0), int(round(frameHeight/150)), 8)
+            cv2.rectangle(frameOpencvDnn, (x1,y1), (x2,y2), (0,255,0), round(frameHeight/150), 8)
     return frameOpencvDnn,faceBoxes
 
 def detect_gender_age(image_path):
@@ -207,7 +206,7 @@ def detect_gender_age(image_path):
             cv2.waitKey()
             break
 
-        resultImg,faceBoxes=highlightFace(faceNet,frame)
+        _resultImg,faceBoxes=highlightFace(faceNet,frame)
         if not faceBoxes:
             #print("No face detected")
             break
@@ -245,9 +244,7 @@ def detect(pretrained, source, sex_check = False):
     
     for result in results:
         file = os.path.basename(result.path)
-        recognized_filename = recognized_path + file
-        annotated_image = result.orig_img.copy()
-        
+
         detections = sv.Detections.from_ultralytics(result)
         for found in detections.data.values():
             detected = found.tolist()
@@ -288,11 +285,11 @@ def merge_detections(lst1, lst2):
         has_sex = def_item.get("has_sex") or nsfw_item.get("has_sex")
         count = def_item.get("detections", {}).get("count", 0) + nsfw_item.get("detections", {}).get("count", 0)
         items = def_item.get("detections", {}).get("items", []) + nsfw_item.get("detections", {}).get("items", [])
-        result = dict((i, items.count(i)) for i in items)
+        result = {i: items.count(i) for i in items}
 
         description = def_item.get("description")
         
-        gender_age = detect_gender_age(filename)
+        gender_age = detect_gender_age(path + file)
         if gender_age is None:
             gender_age = {}
         
